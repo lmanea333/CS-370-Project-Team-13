@@ -43,7 +43,7 @@ detailsDialog.innerHTML = `
             <tr id="row-link"><th>Meeting link</th><td id="details-link"></td></tr>
             <tr id="row-category"><th>Category</th><td id="details-category"></td></tr>
             <tr><th>Repeats</th><td id="details-repeat"></td></tr>
-            <tr><th>Reminder</th><td id="details-reminder"></td></tr>
+            <tr id="row-reminder"><th>Reminder</th><td id="details-reminder"></td></tr>
             <tr id="row-description"><th>Description</th><td id="details-description"></td></tr>
         </table>
 
@@ -193,7 +193,7 @@ function setRow(rowId, cellId, value) {
 
 // The repeat and reminder settings live separately from the event, so the popup loads them as needed.
 
-async function showCalendarName(calendarId) {
+async function showCalendarName(calendarId, version) {
     if (!calendarId || calendarId === "personal") {
         $("details-calendar").textContent = "My Calendar";
         return;
@@ -203,17 +203,18 @@ async function showCalendarName(calendarId) {
 
     try {
         const calendars = await getUserCalendars(auth.currentUser.uid);
+        if (version !== detailsVersion) return;
         const match = calendars.find((calendar) => calendar.id === calendarId);
 
         $("details-calendar").textContent =
             match ? (match.name || match.title || "Calendar") : "Calendar";
     } catch (error) {
         console.error("couldn't load calendar name", error);
-        $("details-calendar").textContent = "Calendar";
+        if (version === detailsVersion) $("details-calendar").textContent = "Calendar";
     }
 }
 
-async function showRepeat(event) {
+async function showRepeat(event, version) {
     if (!event.repetitionId) {
         $("details-repeat").textContent = "Does not repeat";
         return;
@@ -223,6 +224,7 @@ async function showRepeat(event) {
 
     try {
         const repetitions = await getEventRepetitions(event.id);
+        if (version !== detailsVersion) return;
         const frequency = repetitions[0] ? repetitions[0].frequency : null;
         const timesCount = repetitions[0] ? repetitions[0].occurrenceCount : null;
 
@@ -236,22 +238,23 @@ async function showRepeat(event) {
         $("details-repeat").textContent = text;
     } catch (error) {
         console.error("couldn't load repeat info", error);
-        $("details-repeat").textContent = "Repeats";
+        if (version === detailsVersion) $("details-repeat").textContent = "Repeats";
     }
 }
 
-async function showReminder(event) {
+async function showReminder(event, version) {
     $("details-reminder").textContent = "...";
 
     try {
         const reminders = await getUserReminders(auth.currentUser.uid);
+        if (version !== detailsVersion) return;
         const reminder = reminders.find((item) => item.eventId === event.id);
 
         $("details-reminder").textContent =
             reminder ? reminderLabel(reminder.minutesBefore) : "No reminder";
     } catch (error) {
         console.error("couldn't load reminder", error);
-        $("details-reminder").textContent = "No reminder";
+        if (version === detailsVersion) $("details-reminder").textContent = "No reminder";
     }
 }
 
@@ -260,9 +263,16 @@ async function showReminder(event) {
 
 // The event that is open right now (Edit and Delete use it)
 let currentEvent = null;
+let currentEventReadOnly = false;
+let detailsVersion = 0;
 
-export function openEventDetails(event) {
+export function openEventDetails(event, { readOnly = false, calendarName = "" } = {}) {
+    const version = ++detailsVersion;
     currentEvent = event;
+    currentEventReadOnly = readOnly;
+    $("details-delete").hidden = readOnly;
+    $("details-edit").hidden = readOnly;
+    $("row-reminder").hidden = readOnly;
 
     const start = toDate(event.startAt);
     const end = toDate(event.endAt);
@@ -311,10 +321,18 @@ export function openEventDetails(event) {
 
     detailsDialog.showModal();
 
-    // These load from firebase after the popup is open
-    showCalendarName(event.calendarId);
-    showRepeat(event);
-    showReminder(event);
+    if (readOnly) {
+        // The shared calendar already loaded the name and repeat settings.
+        // The owner's reminders are private and are not requested here.
+        $("details-calendar").textContent = calendarName + " (read-only)";
+        const repeatLabel = repeatLabels[event.repeat] || (event.repetitionId ? "Repeats" : "Does not repeat");
+        $("details-repeat").textContent = event.repeatCount
+            ? repeatLabel + ", " + event.repeatCount + " times" : repeatLabel;
+    } else {
+        showCalendarName(event.calendarId, version);
+        showRepeat(event, version);
+        showReminder(event, version);
+    }
 }
 
 
@@ -322,6 +340,10 @@ export function openEventDetails(event) {
 
 function closeEventDetails() {
     detailsDialog.close();
+}
+
+export function closeSharedEventDetails() {
+    if (currentEventReadOnly && detailsDialog.open) closeEventDetails();
 }
 
 $("close-details").addEventListener("click", closeEventDetails);
@@ -363,6 +385,7 @@ export async function deleteEventWithConfirm(event) {
 }
 
 $("details-delete").addEventListener("click", async () => {
+    if (currentEventReadOnly || !currentEvent) return;
     // For a repeat, delete the real event (the whole series)
     const event = currentEvent.seriesEvent || currentEvent;
     const deleted = await deleteEventWithConfirm(event);
@@ -376,6 +399,7 @@ $("details-delete").addEventListener("click", async () => {
 // Edit
 
 $("details-edit").addEventListener("click", () => {
+    if (currentEventReadOnly || !currentEvent) return;
     closeEventDetails();
 
     // A repeat date is a display copy. Edit the saved event so the change applies to the whole series.
