@@ -3,29 +3,25 @@ import { getUserCalendars } from "../../firebase/calendars.js";
 import {
     getCalendarViewers,
     getSharedCalendar,
-    getSharedCalendarEvents,
     grantCalendarAccess,
     revokeCalendarAccess,
     watchCalendarsSharedWith
 } from "../../firebase/calendar-sharing.js";
-import { getOccurrencesBetween } from "../repeats.js";
 
 const shareForm = document.getElementById("share-calendar-form");
 const ownedSelect = document.getElementById("share-owned-calendar");
 const viewerInput = document.getElementById("share-viewer-email");
 const viewerList = document.getElementById("share-viewer-list");
 const ownerStatus = document.getElementById("share-owner-status");
-const sharedSelect = document.getElementById("shared-with-me");
-const sharedStatus = document.getElementById("shared-calendar-status");
-const eventList = document.getElementById("shared-calendar-events");
+const calendarFilter = document.getElementById("calendar-filter");
+const sharedOptions = document.getElementById("shared-calendar-options");
 const shareButton = shareForm.querySelector("button");
 
 let currentUser;
 let sharedCalendars = [];
 let stopWatchingShares;
-// Use these counters to ignore old responses when a selection changes.
+// Ignore an old response if the account, share list, or selected calendar has changed.
 let shareVersion = 0;
-let eventVersion = 0;
 let viewerVersion = 0;
 
 function fillOptions(select, calendars, placeholder) {
@@ -90,82 +86,42 @@ async function loadViewers(message = "") {
     }
 }
 
-function asDate(value) {
-    return value?.toDate?.() ?? (value ? new Date(value) : null);
-}
-
-async function showSharedEvents() {
-    const version = ++eventVersion;
-    eventList.replaceChildren();
-    sharedStatus.textContent = "";
-    const calendar = sharedCalendars.find((item) => item.id === sharedSelect.value);
-    if (!calendar) return;
-
-    sharedStatus.textContent = "Loading events...";
-    try {
-        const events = await getSharedCalendarEvents(calendar);
-        // A slow response must not redraw a calendar after access was removed.
-        if (version !== eventVersion) return;
-        const now = new Date();
-        // Keep the list short for calendars with repeating events.
-        const limit = new Date(now);
-        limit.setDate(limit.getDate() + 90);
-        const upcoming = events.flatMap((event) => {
-            const startAt = asDate(event.startAt);
-            const endAt = asDate(event.endAt);
-            if (!startAt || !Number.isFinite(startAt.getTime())) return [];
-            if (!event.repeat && startAt < now && endAt > now) return [{ ...event, startAt, endAt }];
-            const searchStart = event.repeat && endAt ? new Date(now - (endAt - startAt)) : now;
-            return getOccurrencesBetween({ ...event, startAt, endAt }, searchStart, limit);
-        }).sort((a, b) => a.startAt - b.startAt);
-
-        const timeZone = localStorage.getItem("timeshift-timezone") || undefined;
-        const format = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone });
-        for (const event of upcoming) {
-            const item = document.createElement("li");
-            const title = document.createElement("strong");
-            title.textContent = event.title || "Untitled event";
-            const starts = format.format(event.startAt);
-            const ends = event.endAt && Number.isFinite(event.endAt.getTime())
-                ? ` to ${format.format(event.endAt)}` : "";
-            item.append(title, ` · ${starts}${ends}`);
-            if (event.location) item.append(` · ${event.location}`);
-            if (event.description) {
-                const description = document.createElement("div");
-                description.textContent = event.description;
-                item.append(description);
-            }
-            eventList.append(item);
-        }
-        sharedStatus.textContent = upcoming.length
-            ? "Read-only · Events in progress or starting in the next 90 days"
-            : "No events in progress or starting in the next 90 days.";
-    } catch (error) {
-        console.error("Could not load shared events:", error);
-        if (version === eventVersion) sharedStatus.textContent = "Could not load events. Your access may have changed.";
+function updateSharedOptions(calendars) {
+    const previous = calendarFilter.value;
+    sharedCalendars = calendars;
+    sharedOptions.replaceChildren();
+    for (const calendar of calendars) {
+        const option = new Option(calendar.name, calendar.id);
+        sharedOptions.append(option);
     }
+    sharedOptions.hidden = calendars.length === 0;
+
+    // Keep the current selection unless its share was removed. Shared calendars
+    // only go in the view dropdown, never in the form for creating events.
+    calendarFilter.value = Array.from(calendarFilter.options).some((option) => option.value === previous)
+        ? previous : "all";
+    window.dispatchEvent(new CustomEvent("timeshift:shared-calendars-loaded", {
+        detail: calendars
+    }));
 }
 
 async function showShares(shares) {
     const version = ++shareVersion;
-    if (!shares.some((share) => share.calendarId === sharedSelect.value)) {
-        ++eventVersion;
-        eventList.replaceChildren();
-        sharedStatus.textContent = "";
-    }
 
-    // A share can outlive a deleted calendar. Keep the other shares visible.
+    // Remove revoked calendars before waiting for any new calendar names to load.
+    const stillShared = sharedCalendars.filter((calendar) =>
+        shares.some((share) => share.calendarId === calendar.id && share.ownerId === calendar.ownerId)
+    );
+    if (stillShared.length !== sharedCalendars.length) updateSharedOptions(stillShared);
+
+    // A share can outlive a deleted calendar. Keep the other shares available.
     const results = await Promise.allSettled(shares.map(getSharedCalendar));
     if (version !== shareVersion) return;
-    sharedCalendars = results
+    const calendars = results
         .filter((result) => result.status === "fulfilled" && result.value)
         .map((result) => result.value)
         .sort((a, b) => a.name.localeCompare(b.name));
-    fillOptions(sharedSelect, sharedCalendars, sharedCalendars.length ? "Choose a shared calendar" : "No shared calendars");
-    showSharedEvents();
-    if (results.some((result) => result.status === "rejected") && !sharedSelect.value) {
-        sharedStatus.textContent = "Some shared calendars couldn’t be loaded.";
-    }
+    updateSharedOptions(calendars);
 }
 
 // Use the email the viewer signs into TimeShift with.
@@ -201,7 +157,6 @@ shareForm.addEventListener("submit", async (event) => {
 });
 
 ownedSelect.addEventListener("change", () => loadViewers());
-sharedSelect.addEventListener("change", showSharedEvents);
 // Pick up newly created calendars without a page refresh.
 window.addEventListener("timeshift:calendars-loaded", (event) => {
     if (currentUser) setOwnedCalendars(event.detail.calendars);
@@ -217,9 +172,7 @@ watchAuthState(async (user) => {
     if (user.emailVerified && user.email) {
         stopWatchingShares = watchCalendarsSharedWith(user.email.toLowerCase(), showShares, (error) => {
             console.error("Could not load shared calendars:", error);
-            showShares([]).then(() => {
-                if (currentUser === user) sharedStatus.textContent = "Could not load shared calendars.";
-            });
+            if (currentUser === user) showShares([]);
         });
     }
     try {

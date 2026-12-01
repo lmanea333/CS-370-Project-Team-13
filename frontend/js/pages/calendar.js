@@ -2,7 +2,8 @@ import { onAuthStateChanged } from "firebase/auth";
 
 import { auth } from "../../firebase/config.js";
 import { getUserEvents } from "../../firebase/events.js";
-import { openEventDetails } from "../event-details.js";
+import { getSharedCalendarEvents } from "../../firebase/calendar-sharing.js";
+import { closeSharedEventDetails, openEventDetails } from "../event-details.js";
 import { addRepeatInfo, getOccurrencesBetween } from "../repeats.js";
 
 
@@ -28,6 +29,7 @@ const eventDateInput =
 // Dropdown used to show all events or one calendar.
 const calendarFilter =
     document.getElementById("calendar-filter");
+const viewStatus = document.getElementById("calendar-view-status");
 
 
 // Calendar information
@@ -43,6 +45,11 @@ const today = new Date();
 let currentMonth = today.getMonth();
 let currentYear = today.getFullYear();
 let savedEvents = [];
+let sharedCalendars = [];
+let activeSharedCalendar = null;
+let sharedEvents = [];
+let viewVersion = 0;
+let ownedEventsVersion = 0;
 
 // Events for the month on screen (includes repeats)
 let monthEvents = [];
@@ -161,13 +168,12 @@ function getEventsForDate(year, month, day) {
         datePartsToNumber({ year, month, day });
 
     return monthEvents.filter((event) => {
-        // Skip events that do not belong to the selected calendar.
-if (
-    calendarFilter.value !== "all" &&
-    event.calendarId !== calendarFilter.value
-) {
-    return false;
-}
+        // The shared query already limits events to the selected calendar.
+        // The main "All Calendars" view continues to show the user's own events.
+        if (!activeSharedCalendar && calendarFilter.value !== "all" &&
+            (event.calendarId || "personal") !== calendarFilter.value) {
+            return false;
+        }
         const startingDateNumber =
             datePartsToNumber(
                 getEventDateParts(event)
@@ -202,8 +208,9 @@ function createEventLabel(event) {
     eventLabel.addEventListener("click", (clickEvent) => {
         clickEvent.stopPropagation();
 
-        // Show the event details popup
-        openEventDetails(event);
+        openEventDetails(event, activeSharedCalendar
+            ? { readOnly: true, calendarName: activeSharedCalendar.name }
+            : undefined);
     });
 
     return eventLabel;
@@ -222,10 +229,21 @@ function renderCalendar(month, year) {
     const rangeEnd = new Date(year, month + 1, 1 + 2);
 
     monthEvents = [];
-    savedEvents.forEach((event) => {
-        const copies = getOccurrencesBetween(event, rangeStart, rangeEnd);
-        monthEvents.push(...copies);
-    });
+    const eventsForView = activeSharedCalendar ? sharedEvents : savedEvents;
+    for (const event of eventsForView) {
+        const start = getEventDate(event);
+        if (!start || !Number.isFinite(start.getTime())) continue;
+        const end = getEventEndDate(event);
+
+        // Include long events that started before the month but still overlap it.
+        if (!event.repeat && start < rangeStart && end > rangeStart) {
+            monthEvents.push(event);
+            continue;
+        }
+        const duration = end > start ? end - start : 0;
+        const searchStart = event.repeat ? new Date(rangeStart.getTime() - duration) : rangeStart;
+        monthEvents.push(...getOccurrencesBetween(event, searchStart, rangeEnd));
+    }
 
     // Earliest first so each day is in order
     monthEvents.sort((first, second) => {
@@ -284,11 +302,12 @@ function renderCalendar(month, year) {
 // Load Firebase events
 
 async function loadEvents(userId) {
+    const version = ++ownedEventsVersion;
     try {
-        savedEvents = await getUserEvents(userId);
-        
-        // Finds out which events repeat (daily, weekly, etc)
-        await addRepeatInfo(savedEvents);
+        const events = await getUserEvents(userId);
+        await addRepeatInfo(events);
+        if (version !== ownedEventsVersion || auth.currentUser?.uid !== userId) return;
+        savedEvents = events;
 
         savedEvents.sort((firstEvent, secondEvent) => {
             return (
@@ -303,9 +322,39 @@ async function loadEvents(userId) {
         console.error("Unable to load events:", error);
     }
 }
-// Redraw the calendar when a different calendar is selected.
-calendarFilter.addEventListener("change", () => {
+// Use the same month grid for both kinds of calendars, but keep their events separate.
+async function selectCalendarView() {
+    const version = ++viewVersion;
+    const calendar = sharedCalendars.find((item) => item.id === calendarFilter.value);
+    activeSharedCalendar = calendar || null;
+    sharedEvents = [];
+    closeSharedEventDetails();
+    newEventButton.hidden = Boolean(calendar);
+    viewStatus.hidden = !calendar;
+    viewStatus.textContent = calendar ? calendar.name + " (read-only) · Loading events…" : "";
     renderCalendar(currentMonth, currentYear);
+    if (!calendar) return;
+
+    try {
+        const events = await getSharedCalendarEvents(calendar);
+        // If the user switched calendars or lost access, do not draw the old response.
+        if (version !== viewVersion) return;
+        sharedEvents = events;
+        viewStatus.textContent = calendar.name + " (read-only)";
+        renderCalendar(currentMonth, currentYear);
+    } catch (error) {
+        if (version !== viewVersion) return;
+        console.error("Could not load shared events:", error);
+        viewStatus.textContent = calendar.name + " (read-only) · Could not load events.";
+    }
+}
+
+calendarFilter.addEventListener("change", selectCalendarView);
+window.addEventListener("timeshift:shared-calendars-loaded", (event) => {
+    sharedCalendars = event.detail;
+    const selected = sharedCalendars.find((calendar) => calendar.id === calendarFilter.value);
+    // When a viewed share disappears, clear it and redraw the user's own view immediately.
+    if (activeSharedCalendar?.id !== selected?.id) selectCalendarView();
 });
 
 // Month buttons
@@ -336,6 +385,7 @@ nextButton.addEventListener("click", () => {
 // Open the form from a date
 
 calendarDates.addEventListener("click", (event) => {
+    if (activeSharedCalendar) return;
     const dateCell = event.target.closest(".calendar-date");
 
     if (!dateCell) {
@@ -399,7 +449,10 @@ function openEditFromLink() {
 renderCalendar(currentMonth, currentYear);
 
 onAuthStateChanged(auth, (user) => {
-    if (user) {
-        loadEvents(user.uid);
-    }
+    ++ownedEventsVersion;
+    savedEvents = [];
+    sharedCalendars = [];
+    calendarFilter.value = "all";
+    selectCalendarView();
+    if (user) loadEvents(user.uid);
 });

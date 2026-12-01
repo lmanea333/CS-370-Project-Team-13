@@ -46,6 +46,7 @@
             >
                 <option value="all">All Calendars</option>
                 <option value="personal">My Calendar</option>
+                <optgroup id="shared-calendar-options" label="Shared with me" hidden></optgroup>
             </select>
 
             <!-- Opens the Create Calendar popup -->
@@ -68,6 +69,8 @@
 
         </div>
     </div>
+
+    <p id="calendar-view-status" role="status" hidden></p>
 
     <!-- Monthly calendar -->
     <div class="calendar">
@@ -103,19 +106,11 @@
             </div>
             <button class="btn" type="submit">Give read-only access</button>
         </form>
-        <p>They’ll see the calendar when they sign in to TimeShift. This doesn’t send an email.</p>
+        <p>They’ll see the calendar in their Calendar dropdown when they sign in to TimeShift. This doesn’t send an email.</p>
         <p id="share-owner-status" role="status"></p>
         <ul id="share-viewer-list" aria-label="People with access"></ul>
     </details>
 
-    <div class="form-field">
-        <label for="shared-with-me">Shared with me</label>
-        <select id="shared-with-me" disabled>
-            <option value="">No shared calendars</option>
-        </select>
-    </div>
-    <p id="shared-calendar-status" role="status"></p>
-    <ul id="shared-calendar-events" aria-label="Shared calendar events"></ul>
 </section>
 
     <!-- Create Calendar popup -->
