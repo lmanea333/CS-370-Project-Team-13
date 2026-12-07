@@ -6,6 +6,7 @@ import {
 } from "firebase/firestore";
 
 import { db } from "./config.js";
+import User from "../models/User.js";
 
 // Use the Firebase account ID so each sign-in updates the same profile document.
 export async function saveUserProfile(user) {
@@ -20,15 +21,23 @@ export async function saveUserProfile(user) {
     };
 
     // Only set defaults on the first sign-in. Otherwise we would overwrite the person's saved settings.
-    if (!profile.exists()) {
-        userData.timeZone =
-            Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (!profile.exists()) {
+    const userModel = new User({
+        uid: user.uid,
+        displayName: userData.displayName,
+        email: userData.email,
+        photoURL: userData.photoURL,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        theme: "system",
+        defaultCalendarId: "personal",
+        accountStatus: "active",
+        createdAt: serverTimestamp(),
+        lastLoginAt: userData.lastLoginAt,
+        updatedAt: serverTimestamp()
+    });
 
-        userData.theme = "system";
-        userData.defaultCalendarId = "personal";
-        userData.accountStatus = "active";
-        userData.createdAt = serverTimestamp();
-    }
+    Object.assign(userData, userModel.toFirestore());
+}
 
     return setDoc(
         userRef,
@@ -50,10 +59,7 @@ export async function getUserProfile(userId) {
         return null;
     }
 
-    return {
-        uid: profile.id,
-        ...profile.data()
-    };
+    return User.fromFirestore(profile);
 }
 
 export function updateUserSettings(userId, settings) {

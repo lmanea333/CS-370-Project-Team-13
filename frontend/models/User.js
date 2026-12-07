@@ -1,3 +1,4 @@
+
 class User {
     constructor({
         uid = null,
@@ -5,10 +6,12 @@ class User {
         email = "",
         photoURL = "",
         timeZone = "UTC",
-        accountStatus= "active",
+        accountStatus = "active",
+        theme = "system",
+        defaultCalendarId = "personal",
         lastLoginAt = null,
-        createdAt = null
-
+        createdAt = null,
+        updatedAt = null
     } = {}) {
         this.uid = uid;
         this.displayName = displayName;
@@ -16,8 +19,11 @@ class User {
         this.photoURL = photoURL;
         this.timeZone = timeZone;
         this.accountStatus = accountStatus;
+        this.theme = theme;
+        this.defaultCalendarId = defaultCalendarId;
         this.createdAt = createdAt;
         this.lastLoginAt = lastLoginAt;
+        this.updatedAt = updatedAt;
     }
 
     toFirestore() {
@@ -27,8 +33,11 @@ class User {
             photoURL: this.photoURL,
             timeZone: this.timeZone,
             accountStatus: this.accountStatus,
+            theme: this.theme,
+            defaultCalendarId: this.defaultCalendarId,
             createdAt: this.createdAt,
-            lastLoginAt: this.lastLoginAt
+            lastLoginAt: this.lastLoginAt,
+            updatedAt: this.updatedAt
         };
     }
 
@@ -42,9 +51,11 @@ class User {
             photoURL: data.photoURL,
             timeZone: data.timeZone ?? "UTC",
             accountStatus: data.accountStatus ?? "active",
+            theme: data.theme ?? "system",
+            defaultCalendarId: data.defaultCalendarId ?? "personal",
             createdAt: data.createdAt ?? null,
-            lastLoginAt: data.lastLoginAt ?? null
-          
+            lastLoginAt: data.lastLoginAt ?? null,
+            updatedAt: data.updatedAt ?? null
         });
     }
 }

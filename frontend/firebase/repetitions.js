@@ -10,6 +10,7 @@ import {
 } from "firebase/firestore";
 
 import { db } from "./config.js";
+import Repetition from "../models/Repetition.js";
 
 const repetitionsCollection = collection(db, "repetitions");
 
@@ -23,10 +24,9 @@ export async function getEventRepetitions(eventId) {
 
     const results = await getDocs(repetitionsQuery);
 
-    return results.docs.map((repetition) => ({
-        id: repetition.id,
-        ...repetition.data()
-    }));
+    return results.docs.map((repetition) =>
+       Repetition.fromFirestore(repetition)
+    );
 }
 
 // Change the schedule fields on the existing repeat record.

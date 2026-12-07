@@ -13,6 +13,9 @@ import {
 
 import { db } from "./config.js";
 import { getUserReminders } from "./reminders.js";
+import Reminder from "../models/Reminder.js";
+import Repetition from "../models/Repetition.js";
+import Event from "../models/Event.js";
 
 const eventsCollection = collection(db, "events");
 
@@ -32,7 +35,7 @@ async function createEvent(eventData, options = {}) {
 
         repetitionId = repetitionRef.id;
 
-        batch.set(repetitionRef, {
+        const repetitionModel= new Repetition({
             eventId: eventRef.id,
             frequency: repetition,
             interval: 1,
@@ -43,6 +46,7 @@ async function createEvent(eventData, options = {}) {
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp()
         });
+        batch.set(repetitionRef, repetitionModel.toFirestore());
     }
 
     // Save the event with that repeat ID, or with null for a one-time event.
@@ -67,7 +71,7 @@ async function createEvent(eventData, options = {}) {
             startDate.getTime() - reminderMinutes * 60 * 1000
         );
 
-        batch.set(reminderRef, {
+        const reminderModel= new Reminder({
             eventId: eventRef.id,
             occurrenceId: null,
             userId: eventData.createdBy,
@@ -79,6 +83,7 @@ async function createEvent(eventData, options = {}) {
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp()
         });
+        batch.set(reminderRef, reminderModel.toFirestore());
     }
 
     await batch.commit();
@@ -95,10 +100,9 @@ async function getUserEvents(userId) {
 
     const results = await getDocs(eventsQuery);
 
-    return results.docs.map((event) => ({
-        id: event.id,
-        ...event.data()
-    }));
+    return results.docs.map((event) => 
+        Event.fromFirestore(event)
+);
 }
 
 async function updateEvent(eventId, changes) {
@@ -133,7 +137,7 @@ async function editEvent(eventId, changes, options = {}) {
         const repetitionRef = doc(collection(db, "repetitions"));
         repetitionId = repetitionRef.id;
 
-        batch.set(repetitionRef, {
+        const repetitionModel = new Repetition({
             eventId: eventId,
             frequency: repetition,
             interval: 1,
@@ -144,6 +148,7 @@ async function editEvent(eventId, changes, options = {}) {
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp()
         });
+        batch.set(repetitionRef, repetitionModel.toFirestore());
     }
 
     batch.update(eventRef, {
@@ -171,7 +176,7 @@ async function editEvent(eventId, changes, options = {}) {
             startDate.getTime() - reminderMinutes * 60 * 1000
         );
 
-        batch.set(reminderRef, {
+        const reminderModel= new Reminder({
             eventId: eventId,
             occurrenceId: null,
             userId: options.userId,
@@ -183,6 +188,7 @@ async function editEvent(eventId, changes, options = {}) {
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp()
         });
+        batch.set(reminderRef, reminderModel.toFirestore());
     }
 
     await batch.commit();

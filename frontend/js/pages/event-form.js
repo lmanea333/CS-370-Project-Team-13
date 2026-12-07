@@ -16,6 +16,7 @@ import { getUserReminders } from "../../firebase/reminders.js";
 import { deleteEventWithConfirm } from "../event-details.js";
 // Defines the fields that belong to an Event
 import Event from "../../models/Event.js";
+import TimeZone from "../../models/TimeZone.js";
 
 
 // Connect JavaScript to the HTML elements
@@ -313,6 +314,9 @@ function createEventDraft() {
         formData.get("endDate") || startDate;
 
     const timeZone = formData.get("timeZone");
+    if (!timeZone || !TimeZone.isValidTimeZone(timeZone)) {
+    throw new Error("Invalid event time zone.");
+}
 
     // Convert the selected starting date and time
     // from the event's timezone into UTC.
