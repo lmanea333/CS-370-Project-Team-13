@@ -62,8 +62,7 @@ function updateCurrentTime() {
 
         const formattedTime = dateFormatter.format(new Date());
 
-        currentTime.textContent =
-            "Current time: " + formattedTime;
+        currentTime.textContent = formattedTime;
     } catch (error) {
         currentTime.textContent =
             "Unable to display this timezone.";
