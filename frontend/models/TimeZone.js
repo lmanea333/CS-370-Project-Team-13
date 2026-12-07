@@ -14,7 +14,7 @@ class TimeZone {
     isValid() {
         return TimeZone.isValidTimeZone(this.timeZoneId);
     }
-
+//not used in actual application just in testing//
     formatDateTime(date, locale = "en-US") {
         if (!this.isValid()) {
             throw new Error(

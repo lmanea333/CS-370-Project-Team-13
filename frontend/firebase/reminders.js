@@ -10,6 +10,7 @@ import {
 } from "firebase/firestore";
 
 import { db } from "./config.js";
+import Reminder from "../models/Reminder.js";
 
 const remindersCollection = collection(db, "reminders");
 
@@ -22,10 +23,9 @@ export async function getUserReminders(userId) {
 
     const results = await getDocs(remindersQuery);
 
-    return results.docs.map((reminder) => ({
-        id: reminder.id,
-        ...reminder.data()
-    }));
+    return results.docs.map((reminder) => 
+        Reminder.fromFirestore(reminder)
+);
 }
 
 // The reminder bell uses this to save a dismissal so the alert stays gone after reloading.

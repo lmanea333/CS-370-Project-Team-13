@@ -11,6 +11,7 @@ import {
 } from "firebase/firestore";
 
 import { db } from "./config.js";
+import Calendar from "../models/Calendar.js";
 
 const calendarRef = collection(db, "calendars");
 
@@ -35,12 +36,9 @@ export async function getUserCalendars(userId) {
     // Keep each document ID with its fields so calendar choices can save the right ID.
     const results = await getDocs(userCalendarsQuery);
 
-    return results.docs.map((calendar) => {
-        return {
-            id: calendar.id,
-            ...calendar.data()
-        };
-    });
+    return results.docs.map((calendar) => 
+        Calendar.fromFirestore(calendar)
+);
 }
 
 // Apply the changed fields without replacing the rest of the calendar.
