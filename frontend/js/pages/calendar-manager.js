@@ -1,6 +1,5 @@
-import { onAuthStateChanged } from "firebase/auth";
-
 import { auth } from "../../firebase/config.js";
+import { watchAuthState } from "../../firebase/auth.js";
 import {
     createCalendar,
     getUserCalendars
@@ -265,8 +264,7 @@ calendarDialog.addEventListener("click", (event) => {
 
 
 // Start calendar manager
-
-onAuthStateChanged(auth, (user) => {
+watchAuthState((user) => {
     if (user) {
         loadCalendars(user.uid);
     }

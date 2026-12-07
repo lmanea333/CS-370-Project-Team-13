@@ -105,6 +105,19 @@ async function getUserEvents(userId) {
 );
 }
 
+// Keep the user's events up to date while the page is open (used by the reminder bell).
+// Returns a function that stops watching.
+function watchUserEvents(userId, onChange, onError) {
+    const eventsQuery = query(
+        eventsCollection,
+        where("createdBy", "==", userId)
+    );
+
+    return onSnapshot(eventsQuery, (results) => {
+        onChange(results.docs.map((event) => ({ ...event.data(), id: event.id })));
+    }, onError);
+}
+
 async function updateEvent(eventId, changes) {
     const eventRef = doc(db, "events", eventId);
 
@@ -217,6 +230,7 @@ async function deleteEventAndExtras(event, userId) {
 export {
     createEvent,
     getUserEvents,
+    watchUserEvents,
     updateEvent,
     removeEvent,
     editEvent,
