@@ -1,6 +1,6 @@
-import { onAuthStateChanged } from "firebase/auth";
-
 import { auth } from "../../firebase/config.js";
+import { logOut, watchAuthState } from "../../firebase/auth.js";
+import { getUserProfile } from "../../firebase/users.js";
 import { getUserEvents } from "../../firebase/events.js";
 import { getSharedCalendarEvents } from "../../firebase/calendar-sharing.js";
 import { closeSharedEventDetails, openEventDetails } from "../event-details.js";
@@ -203,7 +203,7 @@ function createEventLabel(event) {
         `${formatEventTime(event)} ${event.title}`;
 
     eventLabel.style.backgroundColor =
-        event.color || "var(--accent)";
+        event.color || "var(--green)";
 
     eventLabel.addEventListener("click", (clickEvent) => {
         clickEvent.stopPropagation();
@@ -448,11 +448,40 @@ function openEditFromLink() {
 
 renderCalendar(currentMonth, currentYear);
 
-onAuthStateChanged(auth, (user) => {
+// Use the time zone saved in the user's profile, so it is the same on every device.
+async function loadSavedTimeZone(userId) {
+    try {
+        const profile = await getUserProfile(userId);
+
+        if (profile?.timeZone && profile.timeZone !== getUserTimeZone()) {
+            localStorage.setItem("timeshift-timezone", profile.timeZone);
+            renderCalendar(currentMonth, currentYear);
+        }
+    } catch (error) {
+        console.error("Unable to load user settings:", error);
+    }
+}
+
+watchAuthState((user) => {
+    // Return to login if nobody is signed in
+    if (!user) {
+        window.location.href = "../index.html";
+        return;
+    }
+
     ++ownedEventsVersion;
     savedEvents = [];
     sharedCalendars = [];
     calendarFilter.value = "all";
     selectCalendarView();
-    if (user) loadEvents(user.uid);
+    loadSavedTimeZone(user.uid);
+    loadEvents(user.uid);
+});
+
+
+// Sign the user out
+
+document.getElementById("sign-out-button").addEventListener("click", async () => {
+    await logOut();
+    window.location.href = "../index.html";
 });

@@ -3,6 +3,7 @@ import {
     deleteDoc,
     doc,
     getDocs,
+    onSnapshot,
     query,
     serverTimestamp,
     Timestamp,
@@ -13,6 +14,9 @@ import {
 
 import { db } from "./config.js";
 import { getUserReminders } from "./reminders.js";
+import Reminder from "../models/Reminder.js";
+import Repetition from "../models/Repetition.js";
+import Event from "../models/Event.js";
 
 
 //This will create a refernece to the events collection, it doesn't load any events yet
@@ -36,8 +40,8 @@ async function createEvent(eventData, options = {}) {
         // Save the id so it can be stored inside the event
         repetitionId = repetitionRef.id;
 
-        //Add the repetition info to the batch, it will not actually be saved untiul batch.commit() is ran
-        batch.set(repetitionRef, {
+        //Create a Repetition model containing the repeat settings for this event
+        const repetitionModel= new Repetition({
             eventId: eventRef.id,
             frequency: repetition,
             interval: 1,
@@ -48,6 +52,7 @@ async function createEvent(eventData, options = {}) {
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp()
         });
+        batch.set(repetitionRef, repetitionModel.toFirestore());
     }
 
     // Save the event with that repeat ID, or with null for a one-time event
@@ -75,8 +80,8 @@ async function createEvent(eventData, options = {}) {
             startDate.getTime() - reminderMinutes * 60 * 1000
         );
 
-        // Add the reminder to the same batch as the event
-        batch.set(reminderRef, {
+        //Create a Reminder model using the event and calculated reminder time
+        const reminderModel= new Reminder({
             eventId: eventRef.id,
             occurrenceId: null,
             userId: eventData.createdBy,
@@ -88,6 +93,7 @@ async function createEvent(eventData, options = {}) {
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp()
         });
+        batch.set(reminderRef, reminderModel.toFirestore());
     }
 
     //if one write fails, the batch prevents the others from being saved alone
@@ -105,10 +111,22 @@ async function getUserEvents(userId) {
 
     const results = await getDocs(eventsQuery);
 
-    return results.docs.map((event) => ({
-        id: event.id,
-        ...event.data()
-    }));
+    return results.docs.map((event) => 
+        Event.fromFirestore(event)
+);
+}
+
+// Keep the user's events up to date while the page is open (used by the reminder bell).
+// Returns a function that stops watching.
+function watchUserEvents(userId, onChange, onError) {
+    const eventsQuery = query(
+        eventsCollection,
+        where("createdBy", "==", userId)
+    );
+
+    return onSnapshot(eventsQuery, (results) => {
+        onChange(results.docs.map((event) => ({ ...event.data(), id: event.id })));
+    }, onError);
 }
 
 async function updateEvent(eventId, changes) {
@@ -148,7 +166,7 @@ async function editEvent(eventId, changes, options = {}) {
         const repetitionRef = doc(collection(db, "repetitions"));
         repetitionId = repetitionRef.id;
 
-        batch.set(repetitionRef, {
+        const repetitionModel = new Repetition({
             eventId: eventId,
             frequency: repetition,
             interval: 1,
@@ -159,6 +177,7 @@ async function editEvent(eventId, changes, options = {}) {
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp()
         });
+        batch.set(repetitionRef, repetitionModel.toFirestore());
     }
 
     //Update the event with the changed form values and new repetition id
@@ -188,7 +207,7 @@ async function editEvent(eventId, changes, options = {}) {
             startDate.getTime() - reminderMinutes * 60 * 1000
         );
 
-        batch.set(reminderRef, {
+        const reminderModel= new Reminder({
             eventId: eventId,
             occurrenceId: null,
             userId: options.userId,
@@ -200,6 +219,7 @@ async function editEvent(eventId, changes, options = {}) {
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp()
         });
+        batch.set(reminderRef, reminderModel.toFirestore());
     }
     //Save all parts of the edited event together
     await batch.commit();
@@ -233,6 +253,7 @@ async function deleteEventAndExtras(event, userId) {
 export {
     createEvent,
     getUserEvents,
+    watchUserEvents,
     updateEvent,
     removeEvent,
     editEvent,

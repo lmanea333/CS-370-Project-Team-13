@@ -1,7 +1,6 @@
-import { collection, onSnapshot, query, serverTimestamp, where } from "firebase/firestore";
 import { watchAuthState } from "../firebase/auth.js";
-import { db } from "../firebase/config.js";
-import { updateReminder } from "../firebase/reminders.js";
+import { watchUserEvents } from "../firebase/events.js";
+import { dismissReminder, watchUserReminders } from "../firebase/reminders.js";
 import { getDueReminders } from "./due-reminders.js";
 
 const bell = document.createElement("details");
@@ -60,7 +59,7 @@ function renderReminders() {
                 dismiss.disabled = true;
                 try {
                     // Keep the reminder in the account, but stop showing it as due.
-                    await updateReminder(reminder.id, { status: "sent", sentAt: serverTimestamp() });
+                    await dismissReminder(reminder.id);
                 } catch (error) {
                     console.error("Could not dismiss reminder:", error);
                     if (dismiss.isConnected) {
@@ -78,15 +77,10 @@ function renderReminders() {
     timer = setTimeout(renderReminders, 15_000);
 }
 
-function watchList(name, field, uid, onChange) {
-    return onSnapshot(query(collection(db, name), where(field, "==", uid)), (snapshot) => {
-        onChange(snapshot.docs.map((row) => ({ ...row.data(), id: row.id })));
-        renderReminders();
-    }, (error) => {
-        console.error("Could not load reminders:", error);
-        couldNotLoad = true;
-        renderReminders();
-    });
+function couldNotLoadReminders(error) {
+    console.error("Could not load reminders:", error);
+    couldNotLoad = true;
+    renderReminders();
 }
 
 watchAuthState((user) => {
@@ -104,8 +98,8 @@ watchAuthState((user) => {
 
     // Both lists are scoped to the current user. Deleted events disappear from the bell.
     stopWatching = [
-        watchList("reminders", "userId", user.uid, (rows) => { reminders = rows; }),
-        watchList("events", "createdBy", user.uid, (rows) => { events = rows; })
+        watchUserReminders(user.uid, (rows) => { reminders = rows; renderReminders(); }, couldNotLoadReminders),
+        watchUserEvents(user.uid, (rows) => { events = rows; renderReminders(); }, couldNotLoadReminders)
     ];
 });
 

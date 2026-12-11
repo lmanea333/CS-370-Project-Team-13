@@ -10,6 +10,7 @@ import {
 } from "firebase/firestore";
 
 import { db } from "./config.js";
+import Repetition from "../models/Repetition.js";
 
 // Create a reference to the repetitions collection
 // The repetition settings are stored separately from the main event
@@ -26,12 +27,9 @@ export async function getEventRepetitions(eventId) {
     // Wait for Firestore to return every repetition record that matches the event id
     const results = await getDocs(repetitionsQuery);
 
-    // Firestore keeps the document id separate from the saved fields
-    //Add the id to the returned obj so it can be updated or deleted later
-    return results.docs.map((repetition) => ({
-        id: repetition.id,
-        ...repetition.data()
-    }));
+    return results.docs.map((repetition) =>
+       Repetition.fromFirestore(repetition)
+    );
 }
 
 //change the schedule fields on the existing repeat record

@@ -11,6 +11,7 @@ import {
 } from "firebase/firestore";
 
 import { db } from "./config.js";
+import Calendar from "../models/Calendar.js";
 
 // Create a reference to the calendars collection in firestore
 //this reference is reused when creating a loading calendars
@@ -44,14 +45,10 @@ export async function getUserCalendars(userId) {
     // Keep each document ID with its fields so calendar choices can save the right ID.
     const results = await getDocs(userCalendarsQuery);
 
-    //Firestore keeps each doc id separate from its stored fields
-    //add the id to every calendar so the calendar picker and event form know which calendar the user selected
-    return results.docs.map((calendar) => {
-        return {
-            id: calendar.id,
-            ...calendar.data()
-        };
-    });
+     //Convert each Firestore doc into a Calendar model used by the rest of the app   fromFirestore keeps the doc id and fills in default values for any missing fields
+    return results.docs.map((calendar) => 
+        Calendar.fromFirestore(calendar)
+);
 }
 
 // Apply the changed fields without replacing the rest of the calendar.

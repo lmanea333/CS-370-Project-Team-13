@@ -3,6 +3,7 @@ import {
     deleteDoc,
     doc,
     getDocs,
+    onSnapshot,
     query,
     serverTimestamp,
     updateDoc,
@@ -10,6 +11,7 @@ import {
 } from "firebase/firestore";
 
 import { db } from "./config.js";
+import Reminder from "../models/Reminder.js";
 
 //Create a reference to the reminders collection in firestore
 const remindersCollection = collection(db, "reminders");
@@ -25,12 +27,22 @@ export async function getUserReminders(userId) {
     //wait for firestore to finish running the query
     const results = await getDocs(remindersQuery);
 
-    //Firestore stores the document id separately from the saved reminder data
-    //Add the id so the reminder can be updated or deleted later
-    return results.docs.map((reminder) => ({
-        id: reminder.id,
-        ...reminder.data()
-    }));
+    return results.docs.map((reminder) => 
+        Reminder.fromFirestore(reminder)
+);
+}
+
+// Keep the reminder bell up to date while the page is open.
+// Returns a function that stops watching.
+export function watchUserReminders(userId, onChange, onError) {
+    const remindersQuery = query(
+        remindersCollection,
+        where("userId", "==", userId)
+    );
+
+    return onSnapshot(remindersQuery, (results) => {
+        onChange(results.docs.map((reminder) => ({ ...reminder.data(), id: reminder.id })));
+    }, onError);
 }
 
 // The reminder bell uses this to save a dismissal so the alert stays gone after reloading.
@@ -45,7 +57,15 @@ export function updateReminder(reminderId, changes) {
     });
 }
 
-// Delete the reminder document rather than updating its status
+// Mark a reminder as shown so it stays dismissed after reloading.
+export function dismissReminder(reminderId) {
+    return updateReminder(reminderId, {
+        status: "sent",
+        sentAt: serverTimestamp()
+    });
+}
+
+// Delete the reminder document rather than updating its status.
 export function removeReminder(reminderId) {
     const reminderRef = doc(db, "reminders", reminderId);
     
