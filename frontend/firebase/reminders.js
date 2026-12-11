@@ -45,10 +45,10 @@ export function updateReminder(reminderId, changes) {
     });
 }
 
-// Delete the reminder document rather than updating its status.
+// Delete the reminder document rather than updating its status
 export function removeReminder(reminderId) {
     const reminderRef = doc(db, "reminders", reminderId);
-
-
+    
+    //delete the doc instead of changing its status or display on error if Firestore cant complete
     return deleteDoc(reminderRef);
 }
