@@ -34,7 +34,7 @@ export async function getEventRepetitions(eventId) {
     }));
 }
 
-// Change the schedule fields on the existing repeat record.
+//change the schedule fields on the existing repeat record
 export function updateRepetition(repetitionId, changes) {
     const repetitionRef = doc(db, "repetitions", repetitionId);
 
