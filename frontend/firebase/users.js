@@ -7,7 +7,7 @@ import {
 
 import { db } from "./config.js";
 
-// Use the Firebase account ID so each sign-in updates the same profile document.
+//Use the Firebase account ID so each sign-in updates the same profile document
 export async function saveUserProfile(user) {
     //Use the firebase authentication uid as the firestore document id
     //this makes every sign in update the same profile instead of making duplicates
@@ -25,7 +25,7 @@ export async function saveUserProfile(user) {
         lastLoginAt: serverTimestamp()
     };
 
-    // Only set defaults on the first sign-in. Otherwise we would overwrite the person's saved settings.
+    //Only set defaults on the first sign-in. Otherwise we would overwrite the person's saved settings
     if (!profile.exists()) {
         userData.timeZone =
             Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -36,11 +36,11 @@ export async function saveUserProfile(user) {
         userData.createdAt = serverTimestamp();
     }
 
-    //Save the google profile info and the last sign-in time, but don't overwrite any existing preferences.
+    //Save the google profile info and the last sign-in time, but don't overwrite any existing preferences
     return setDoc(
         userRef,
         userData,
-        // Keep existing preferences when we update the Google profile or last sign-in time.
+        // Keep existing preferences when we update the Google profile or last sign-in time
         {
             merge: true
         }
