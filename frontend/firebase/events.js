@@ -20,14 +20,14 @@ const eventsCollection = collection(db, "events");
 
 async function createEvent(eventData, options = {}) {
     const eventRef = doc(eventsCollection);
-    // Save the event, its repeat settings, and its reminder together so the app can't save only part of an event.
+    // Save the event, its repeat settings, and its reminder together so the app can't save only part of an event
     const batch = writeBatch(db);
     // Use the values passed through options or use defaults
     const repetition = options.repetition ?? "none";
     const reminderMinutes = options.reminderMinutes ?? null;
     let repetitionId = null;
 
-    // Give the repeat settings their own ID so the event can point to them.
+    // Give the repeat settings their own ID so the event can point to them
     if (repetition !== "none") {
         //create a new repetition doc w/ an automatically generated id
         const repetitionRef = doc(
@@ -50,7 +50,7 @@ async function createEvent(eventData, options = {}) {
         });
     }
 
-    // Save the event with that repeat ID, or with null for a one-time event.
+    // Save the event with that repeat ID, or with null for a one-time event
     batch.set(eventRef, {
         ...eventData,
         repetitionId,
@@ -58,7 +58,7 @@ async function createEvent(eventData, options = {}) {
         updatedAt: serverTimestamp()
     });
 
-    // Work backward from the event's start time to find when the in-app reminder should appear.
+    // Work backward from the event's start time to find when the in-app reminder should appear
     if (reminderMinutes !== null) {
         const reminderRef = doc(
             collection(db, "reminders")
@@ -130,7 +130,7 @@ async function removeEvent(eventId) {
     await deleteDoc(eventRef);
 }
 
-// Update the saved event. Its repeat dates will be generated again from the new settings.
+// Update the saved event. Its repeat dates will be generated again from the new settings
 async function editEvent(eventId, changes, options = {}) {
     const eventRef = doc(db, "events", eventId);
     //use a batch because editing may change the event, repetition, and reminder
@@ -139,7 +139,7 @@ async function editEvent(eventId, changes, options = {}) {
     const reminderMinutes = options.reminderMinutes ?? null;
     let repetitionId = null;
 
-    // Replace the old schedule when the series is edited. Turning repeats off leaves no schedule.
+    // Replace the old schedule when the series is edited. Turning repeats off leaves no schedule
     if (options.oldRepetitionId) {
         batch.delete(doc(db, "repetitions", options.oldRepetitionId));
     }
@@ -168,7 +168,7 @@ async function editEvent(eventId, changes, options = {}) {
         updatedAt: serverTimestamp()
     });
 
-    // Replace old reminders because the saved start time or reminder setting may have changed.
+    // Replace old reminders because the saved start time or reminder setting may have changed
     const reminders = await getUserReminders(options.userId);
     reminders
         .filter((reminder) => reminder.eventId === eventId)
@@ -176,7 +176,7 @@ async function editEvent(eventId, changes, options = {}) {
             batch.delete(doc(db, "reminders", reminder.id));
         });
 
-    // If reminders are still enabled, schedule a new alert from the updated start time.
+    // If reminders are still enabled, schedule a new alert from the updated start time
     if (reminderMinutes !== null) {
         const reminderRef = doc(collection(db, "reminders"));
         const startDate = changes.startAt instanceof Date
@@ -205,7 +205,7 @@ async function editEvent(eventId, changes, options = {}) {
     await batch.commit();
 }
 
-// Delete the event and its related records together so old reminders don't hang around.
+// Delete the event and its related records together so old reminders don't hang around
 async function deleteEventAndExtras(event, userId) {
     //Use a batch so the event and its related records are deleted together
     const batch = writeBatch(db);
@@ -223,7 +223,7 @@ async function deleteEventAndExtras(event, userId) {
             batch.delete(doc(db, "reminders", reminder.id));
         });
 
-    //Delete the main event after its related records have been added to the batch.
+    //Delete the main event after its related records have been added to the batch
     batch.delete(doc(db, "events", event.id));
 
     // Commit every deletion as one operation
