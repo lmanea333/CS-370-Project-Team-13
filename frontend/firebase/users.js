@@ -79,7 +79,9 @@ export function updateUserSettings(userId, settings) {
             defaultCalendarId: settings.defaultCalendarId,
             updatedAt: serverTimestamp()
         },
-        // Merge the settings so the display name and other profile fields stay intact.
-        { merge: true }
+        //Merge the settings so the display name and other profile fields stay intact.
+        { 
+            merge: true 
+        }
     );
 }
