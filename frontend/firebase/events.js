@@ -14,24 +14,29 @@ import {
 import { db } from "./config.js";
 import { getUserReminders } from "./reminders.js";
 
+
+//This will create a refernece to the events collection, it doesn't load any events yet
 const eventsCollection = collection(db, "events");
 
 async function createEvent(eventData, options = {}) {
     const eventRef = doc(eventsCollection);
     // Save the event, its repeat settings, and its reminder together so the app can't save only part of an event.
     const batch = writeBatch(db);
+    // Use the values passed through options or use defaults
     const repetition = options.repetition ?? "none";
     const reminderMinutes = options.reminderMinutes ?? null;
     let repetitionId = null;
 
     // Give the repeat settings their own ID so the event can point to them.
     if (repetition !== "none") {
+        //create a new repetition doc w/ an automatically generated id
         const repetitionRef = doc(
             collection(db, "repetitions")
         );
-
+        // Save the id so it can be stored inside the event
         repetitionId = repetitionRef.id;
 
+        //Add the repetition info to the batch, it will not actually be saved untiul batch.commit() is ran
         batch.set(repetitionRef, {
             eventId: eventRef.id,
             frequency: repetition,
@@ -59,14 +64,18 @@ async function createEvent(eventData, options = {}) {
             collection(db, "reminders")
         );
 
+        //startAt may be a normal JS data or a Firebase Timestampp
+        //Convert to a date so its time can be used in the calculation
         const startDate = eventData.startAt instanceof Date
             ? eventData.startAt
             : eventData.startAt.toDate();
 
+        //Subtract the selected num of minutes from the event start time
         const scheduledDate = new Date(
             startDate.getTime() - reminderMinutes * 60 * 1000
         );
 
+        // Add the reminder to the same batch as the event
         batch.set(reminderRef, {
             eventId: eventRef.id,
             occurrenceId: null,
@@ -81,8 +90,9 @@ async function createEvent(eventData, options = {}) {
         });
     }
 
+    //if one write fails, the batch prevents the others from being saved alone
     await batch.commit();
-
+    //return the new id so the app knows which event was created
     return eventRef.id;
 }
 
@@ -102,6 +112,8 @@ async function getUserEvents(userId) {
 }
 
 async function updateEvent(eventId, changes) {
+    // Find the existing event document and update only the fields supplied in changes
+    // the updatedAt val records when the most recent edit was saved
     const eventRef = doc(db, "events", eventId);
 
     await updateDoc(eventRef, {
@@ -111,6 +123,8 @@ async function updateEvent(eventId, changes) {
 }
 
 async function removeEvent(eventId) {
+    // Delete only the event document with this id
+    // Related repetition and reminder records are handled by the deleteEventAndExtras() func
     const eventRef = doc(db, "events", eventId);
 
     await deleteDoc(eventRef);
@@ -119,6 +133,7 @@ async function removeEvent(eventId) {
 // Update the saved event. Its repeat dates will be generated again from the new settings.
 async function editEvent(eventId, changes, options = {}) {
     const eventRef = doc(db, "events", eventId);
+    //use a batch because editing may change the event, repetition, and reminder
     const batch = writeBatch(db);
     const repetition = options.repetition ?? "none";
     const reminderMinutes = options.reminderMinutes ?? null;
@@ -128,7 +143,7 @@ async function editEvent(eventId, changes, options = {}) {
     if (options.oldRepetitionId) {
         batch.delete(doc(db, "repetitions", options.oldRepetitionId));
     }
-
+    //Create a replacement repetition record if the event still repeats
     if (repetition !== "none") {
         const repetitionRef = doc(collection(db, "repetitions"));
         repetitionId = repetitionRef.id;
@@ -146,6 +161,7 @@ async function editEvent(eventId, changes, options = {}) {
         });
     }
 
+    //Update the event with the changed form values and new repetition id
     batch.update(eventRef, {
         ...changes,
         repetitionId,
@@ -166,7 +182,8 @@ async function editEvent(eventId, changes, options = {}) {
         const startDate = changes.startAt instanceof Date
             ? changes.startAt
             : changes.startAt.toDate();
-
+        
+        //Calculate the new time when the reminder should appear
         const scheduledDate = new Date(
             startDate.getTime() - reminderMinutes * 60 * 1000
         );
@@ -184,18 +201,21 @@ async function editEvent(eventId, changes, options = {}) {
             updatedAt: serverTimestamp()
         });
     }
-
+    //Save all parts of the edited event together
     await batch.commit();
 }
 
 // Delete the event and its related records together so old reminders don't hang around.
 async function deleteEventAndExtras(event, userId) {
+    //Use a batch so the event and its related records are deleted together
     const batch = writeBatch(db);
 
+    //Delete the repetition record if this was a repeating event
     if (event.repetitionId) {
         batch.delete(doc(db, "repetitions", event.repetitionId));
     }
 
+    //Load to user's reminders and find the ones that belong to this event
     const reminders = await getUserReminders(userId);
     reminders
         .filter((reminder) => reminder.eventId === event.id)
@@ -203,8 +223,10 @@ async function deleteEventAndExtras(event, userId) {
             batch.delete(doc(db, "reminders", reminder.id));
         });
 
+    //Delete the main event after its related records have been added to the batch.
     batch.delete(doc(db, "events", event.id));
 
+    // Commit every deletion as one operation
     await batch.commit();
 }
 
